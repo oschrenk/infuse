@@ -72,7 +72,7 @@ tasks:
       vars: [APP_VERSION]
     deps: [artifacts]
     cmds:
-      - git tag "{{.APP_VERSION}}"
+      - git tag -m "{{.APP_VERSION}}" "{{.APP_VERSION}}"
       - git push origin "{{.APP_VERSION}}"
   release:
     desc: Create GitHub release with artifacts from VERSION
