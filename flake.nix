@@ -63,6 +63,8 @@
           # `completion` is hidden (internal/cli/root.go) but not disabled, and
           # it never reaches the config loader, so it is safe in the sandbox.
           nativeBuildInputs = [ pkgs.installShellFiles ];
+          # The internal/git tests shell out to git.
+          nativeCheckInputs = [ pkgs.git ];
           postInstall = ''
             installShellCompletion --cmd infuse \
               --bash <($out/bin/infuse completion bash) \
