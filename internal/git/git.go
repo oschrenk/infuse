@@ -26,6 +26,7 @@ func Load(path string) (*Repo, error) {
 
 	repo, err := git.PlainOpenWithOptions(absPath, &git.PlainOpenOptions{
 		DetectDotGit: true,
+		EnableDotGitCommonDir: true,
 	})
 	if err != nil {
 		return nil, err
@@ -45,19 +46,31 @@ func (r *Repo) Root() (string, error) {
 	return filepath.EvalSymlinks(wt.Filesystem.Root())
 }
 
+func (r *Repo) excludePath() (string, error) {
+	root, err := r.Root()
+	if err != nil {
+		return "", err
+	}
+
+	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("locating exclude file: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // AddExclude appends a path to .git/info/exclude if not already present.
 func (r *Repo) AddExclude(relPath string) error {
-	root, err := r.Root()
+	excludePath, err := r.excludePath()
 	if err != nil {
 		return err
 	}
 
-	excludeDir := filepath.Join(root, ".git", "info")
-	if err := os.MkdirAll(excludeDir, 0755); err != nil {
-		return fmt.Errorf("creating .git/info directory: %w", err)
+	if err := os.MkdirAll(filepath.Dir(excludePath), 0755); err != nil {
+		return fmt.Errorf("creating info directory: %w", err)
 	}
-
-	excludePath := filepath.Join(excludeDir, "exclude")
 
 	// Check if entry already exists
 	existing, err := os.ReadFile(excludePath)
@@ -85,12 +98,11 @@ func (r *Repo) AddExclude(relPath string) error {
 // RemoveExclude drops every line equal to relPath from .git/info/exclude.
 // A missing file or a missing line is not an error.
 func (r *Repo) RemoveExclude(relPath string) error {
-	root, err := r.Root()
+	excludePath, err := r.excludePath()
 	if err != nil {
 		return err
 	}
 
-	excludePath := filepath.Join(root, ".git", "info", "exclude")
 	existing, err := os.ReadFile(excludePath)
 	if os.IsNotExist(err) {
 		return nil

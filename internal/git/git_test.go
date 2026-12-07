@@ -2,7 +2,9 @@ package git
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-git/go-git/v5"
@@ -57,5 +59,47 @@ func TestRemoveExcludeMissingFile(t *testing.T) {
 	}
 	if err := repo.RemoveExclude("x"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLoadWorktree(t *testing.T) {
+	main := t.TempDir()
+	wt := filepath.Join(t.TempDir(), "wt")
+	for _, args := range [][]string{
+		{"-C", main, "init", "-q"},
+		{"-C", main, "remote", "add", "origin", "git@github.com:owner/repo.git"},
+		{"-C", main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"},
+		{"-C", main, "worktree", "add", "-q", wt},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	repo, err := Load(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := repo.GetNormalizedRemote()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remote != "github.com/owner/repo" {
+		t.Errorf("remote = %q, want github.com/owner/repo", remote)
+	}
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := filepath.EvalSymlinks(wt)
+	if root != want {
+		t.Errorf("root = %q, want %q", root, want)
+	}
+	if err := repo.AddExclude("CLAUDE.md"); err != nil {
+		t.Fatalf("AddExclude: %v", err)
+	}
+	got, _ := os.ReadFile(filepath.Join(main, ".git", "info", "exclude"))
+	if !strings.Contains(string(got), "CLAUDE.md\n") {
+		t.Errorf("main clone exclude = %q, want a CLAUDE.md line", got)
 	}
 }
