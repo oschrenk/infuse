@@ -66,11 +66,26 @@ tasks:
     cmds:
       - echo "Version {{.APP_VERSION}} ({{.COMMIT}}, {{.BUILD_DATE}})"
     silent: true
+  nix-build:
+    desc: Build the nix package, which runs the tests without the dev shell
+    cmds:
+      - nix build .#infuse --print-build-logs
+  ci-green:
+    desc: Fail unless every CI run for HEAD concluded success
+    vars:
+      SHA:
+        sh: git rev-parse HEAD
+    cmds:
+      - |
+        runs=$(gh run list --commit {{.SHA}} --json workflowName,status,conclusion --jq '.[] | "\(.workflowName): \(.status) \(.conclusion)"')
+        if [ -z "$runs" ]; then echo "no CI runs for {{.SHA}}"; exit 1; fi
+        bad=$(printf '%s\n' "$runs" | grep -v ': completed success$' || true)
+        if [ -n "$bad" ]; then printf 'CI is not green on {{.SHA}}:\n%s\n' "$bad"; exit 1; fi
   tag:
     desc: Create and push git tag from VERSION
     requires:
       vars: [APP_VERSION]
-    deps: [artifacts]
+    deps: [artifacts, nix-build, ci-green]
     cmds:
       - git tag -m "{{.APP_VERSION}}" "{{.APP_VERSION}}"
       - git push origin "{{.APP_VERSION}}"
